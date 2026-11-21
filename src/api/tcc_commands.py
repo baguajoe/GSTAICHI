@@ -259,3 +259,23 @@ def setup_tcc_commands(app):
         user.is_active = True
         db.session.commit()
         print(f"Admin ready: {user.email} ({action})")
+
+    @app.cli.command("reset-admin-password")
+    @click.argument("email")
+    def reset_admin_password(email):
+        """New password for an existing account, which is also made an active, unsuspended admin.
+        Example: flask reset-admin-password you@example.com"""
+        user = User.query.filter(func.lower(User.email) == email.strip().lower()).first()
+        if user is None:
+            raise click.ClickException(f"No user with email {email}. Use flask create-admin to make one.")
+        # Always asked for (hidden, twice), never an argument, so it stays out of shell history
+        password = click.prompt("New password", hide_input=True, confirmation_prompt=True)
+        if len(password) < MIN_PASSWORD_LENGTH:
+            raise click.ClickException(f"Password must be at least {MIN_PASSWORD_LENGTH} characters.")
+        user.password = generate_password_hash(password)
+        user.role = "admin"
+        user.is_suspended = False
+        user.suspended_reason = None
+        user.is_active = True
+        db.session.commit()
+        print(f"Password updated for {user.email}")

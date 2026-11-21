@@ -7,7 +7,8 @@ from flask_admin.actions import action
 from flask_admin.contrib.sqla import ModelView
 from flask_admin.form import SecureForm
 from markupsafe import Markup
-from werkzeug.security import check_password_hash
+from werkzeug.security import check_password_hash, generate_password_hash
+from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
 from wtforms import SelectField
 from wtforms.validators import NumberRange, ValidationError
 from sqlalchemy import func
@@ -37,21 +38,28 @@ def current_admin():
     return user
 
 
-LOGIN_PAGE = """
+_PAGE_HEAD = """
 <!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Admin Sign In</title>
+<title>{{ title }}</title>
 <style>
  body{font-family:system-ui,sans-serif;font-size:18px;background:#f6f3f3;margin:0;padding:40px 16px}
- form{max-width:420px;margin:auto;background:#fff;padding:32px;border-radius:8px;box-shadow:0 2px 12px rgba(0,0,0,.1)}
+ form,.box{max-width:420px;margin:auto;background:#fff;padding:32px;border-radius:8px;box-shadow:0 2px 12px rgba(0,0,0,.1)}
  h1{color:#590d0d;font-size:26px;margin-top:0}
  label{display:block;margin:16px 0 6px;font-weight:600}
  input{width:100%;box-sizing:border-box;font-size:18px;padding:12px;border:1px solid #999;border-radius:6px}
  button{margin-top:24px;width:100%;min-height:52px;font-size:18px;background:#590d0d;color:#fff;border:0;border-radius:6px;cursor:pointer}
  .error{background:#fde8e8;color:#8a1111;padding:12px;border-radius:6px;margin-bottom:8px}
+ .notice{background:#e8f4ea;color:#1d5427;padding:12px;border-radius:6px;margin-bottom:8px}
+ .links{margin-top:20px;text-align:center}
+ a{color:#590d0d}
 </style></head><body>
+"""
+
+LOGIN_PAGE = _PAGE_HEAD + """
 <form method="post">
   <h1>Admin Sign In</h1>
+  {% if notice %}<div class="notice">{{ notice }}</div>{% endif %}
   {% if error %}<div class="error">{{ error }}</div>{% endif %}
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <label for="email">Email</label>
@@ -59,8 +67,78 @@ LOGIN_PAGE = """
   <label for="password">Password</label>
   <input id="password" name="password" type="password" autocomplete="current-password" required>
   <button type="submit">Sign In</button>
+  <div class="links"><a href="{{ url_for('admin.forgot_password') }}">Forgot password?</a></div>
 </form></body></html>
 """
+
+FORGOT_PAGE = _PAGE_HEAD + """
+{% if sent %}
+<div class="box">
+  <h1>Check your email</h1>
+  <p>If that email belongs to an administrator, a link to choose a new password is on its way.
+     The link works once and expires in one hour.</p>
+  <div class="links"><a href="{{ url_for('admin.login') }}">Back to sign in</a></div>
+</div>
+{% else %}
+<form method="post">
+  <h1>Forgot password</h1>
+  {% if error %}<div class="error">{{ error }}</div>{% endif %}
+  <p>Enter your admin email and we will send you a link to choose a new password.</p>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <label for="email">Email</label>
+  <input id="email" name="email" type="email" autocomplete="username" required>
+  <button type="submit">Send reset link</button>
+  <div class="links"><a href="{{ url_for('admin.login') }}">Back to sign in</a></div>
+</form>
+{% endif %}
+</body></html>
+"""
+
+RESET_PAGE = _PAGE_HEAD + """
+{% if invalid %}
+<div class="box">
+  <h1>Link not valid</h1>
+  <div class="error">This reset link has expired or was already used.</div>
+  <div class="links"><a href="{{ url_for('admin.forgot_password') }}">Ask for a new link</a></div>
+</div>
+{% else %}
+<form method="post">
+  <h1>Choose a new password</h1>
+  {% if error %}<div class="error">{{ error }}</div>{% endif %}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="token" value="{{ token }}">
+  <label for="password">New password (at least {{ min_length }} characters)</label>
+  <input id="password" name="password" type="password" autocomplete="new-password" minlength="{{ min_length }}" required>
+  <label for="confirm">Type it again</label>
+  <input id="confirm" name="confirm" type="password" autocomplete="new-password" minlength="{{ min_length }}" required>
+  <button type="submit">Save new password</button>
+</form>
+{% endif %}
+</body></html>
+"""
+
+
+def _admin_reset_serializer():
+    # Its own salt, so a member reset link can never be used here (or the other way round)
+    return URLSafeTimedSerializer(os.environ.get("FLASK_APP_KEY", "sample key"), salt="admin-password-reset")
+
+
+def make_admin_reset_token(user):
+    # Part of the current password hash goes in the token, so the link stops working once it has been used
+    return _admin_reset_serializer().dumps({"uid": user.id, "ph": user.password[-12:]})
+
+
+def user_for_admin_reset_token(token):
+    """The admin the token belongs to, or None if it is bad, older than an hour, or already used."""
+    from .routes import RESET_TOKEN_MAX_AGE
+    try:
+        payload = _admin_reset_serializer().loads(token or "", max_age=RESET_TOKEN_MAX_AGE)
+    except (BadSignature, SignatureExpired):
+        return None
+    user = db.session.get(User, payload.get("uid")) if isinstance(payload, dict) else None
+    if user is None or user.role != "admin" or user.is_suspended or user.password[-12:] != payload.get("ph"):
+        return None
+    return user
 
 
 class SecureIndexView(AdminIndexView):
@@ -158,7 +236,72 @@ class SecureIndexView(AdminIndexView):
                     return redirect(next_url)
                 error = "Wrong email or password, or this account is not an administrator."
         session["admin_csrf"] = secrets.token_urlsafe(32)
-        return render_template_string(LOGIN_PAGE, error=error, email=email, csrf_token=session["admin_csrf"])
+        notice = "Your password has been changed. You can sign in now." if request.args.get("reset") == "1" else None
+        return render_template_string(LOGIN_PAGE, title="Admin Sign In", error=error, notice=notice, email=email,
+                                      csrf_token=session["admin_csrf"])
+
+    @expose('/forgot-password', methods=['GET', 'POST'])
+    @limiter.limit("5 per hour", methods=["POST"])
+    def forgot_password(self):
+        error = None
+        if request.method == 'POST':
+            token = session.pop("admin_csrf", None)
+            if not token or token != request.form.get("csrf_token"):
+                error = "Your session expired. Please try again."
+            else:
+                email = (request.form.get("email") or "").strip().lower()
+                user = User.query.filter(func.lower(User.email) == email).first()
+                # Same answer either way, so nobody can test which emails are admins
+                if user and user.role == "admin" and not user.is_suspended:
+                    self._send_reset_email(user)
+                return render_template_string(FORGOT_PAGE, title="Check your email", sent=True)
+        session["admin_csrf"] = secrets.token_urlsafe(32)
+        return render_template_string(FORGOT_PAGE, title="Forgot password", sent=False, error=error,
+                                      csrf_token=session["admin_csrf"])
+
+    @staticmethod
+    def _send_reset_email(user):
+        from .send_email import send_email
+        # The link uses the configured address, never the request's Host header
+        link = f"{member_emails._backend()}/admin/reset-password?token={make_admin_reset_token(user)}"
+        settings = SiteSettings.get()
+        body = (
+            f"Hello{(' ' + user.name) if user.name else ''},\n\n"
+            f"Someone asked to reset the password for the {settings.app_name} admin account {user.email}.\n"
+            f"To choose a new password, open this link within one hour. It works only once:\n\n{link}\n\n"
+            f"If you did not ask for this, you can ignore this email; your password stays the same.\n"
+        )
+        try:
+            send_email(recipient=user.email, subject=f"Reset your {settings.app_name} admin password", body=body)
+        except Exception as e:
+            print(f"Failed to send admin password reset email: {type(e).__name__}")
+
+    @expose('/reset-password', methods=['GET', 'POST'])
+    @limiter.limit("10 per hour", methods=["POST"])
+    def reset_password(self):
+        from .routes import MIN_PASSWORD_LENGTH
+        token = request.values.get("token") or ""
+        user = user_for_admin_reset_token(token)
+        page = dict(title="Choose a new password", token=token, min_length=MIN_PASSWORD_LENGTH)
+        if user is None:
+            return render_template_string(RESET_PAGE, invalid=True, **page), 400
+        error = None
+        if request.method == 'POST':
+            csrf = session.pop("admin_csrf", None)
+            password = request.form.get("password") or ""
+            if not csrf or csrf != request.form.get("csrf_token"):
+                error = "Your session expired. Please try again."
+            elif len(password) < MIN_PASSWORD_LENGTH:
+                error = f"Password must be at least {MIN_PASSWORD_LENGTH} characters."
+            elif password != request.form.get("confirm"):
+                error = "The two passwords are not the same."
+            else:
+                user.password = generate_password_hash(password)
+                db.session.commit()
+                session.clear()  # sign out anyone who was signed in with the old password in this browser
+                return redirect(url_for('.login', reset=1))
+        session["admin_csrf"] = secrets.token_urlsafe(32)
+        return render_template_string(RESET_PAGE, invalid=False, error=error, csrf_token=session["admin_csrf"], **page)
 
     @expose('/signout')
     def signout(self):

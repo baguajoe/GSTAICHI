@@ -88,6 +88,12 @@ flask create-admin --email you@example.com
 
 The same email and password also work for the main site's sign-in.
 
+Forgot the password? Use **Forgot password?** on the `/admin` sign-in page. It emails the admin a link that works once and expires in one hour. Or, on Render's Shell, set a new one for an existing account (asked for twice, hidden):
+
+```
+flask reset-admin-password you@example.com
+```
+
 ## Publish your website!
 
 This boilerplate it's 100% read to deploy with Render.com and Heroku in a matter of minutes. Please read the [official documentation about it](https://start.4geeksacademy.com/deploy).
