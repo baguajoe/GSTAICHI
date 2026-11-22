@@ -137,6 +137,31 @@ class AdminPasswordTests(unittest.TestCase):
         self.assertIsNone(admin_module.user_for_admin_reset_token(member_style))
         self.assertIsNone(admin_module.user_for_admin_reset_token("garbage"))
 
+    def test_login_says_which_problem(self):
+        client = app.test_client()
+
+        def attempt(email, password):
+            page = client.get("/admin/login").get_data(as_text=True)
+            return client.post("/admin/login", data={"csrf_token": csrf(page), "email": email,
+                                                     "password": password}).get_data(as_text=True)
+
+        self.assertIn("Wrong password for boss@test.org", attempt("boss@test.org", "nope-nope"))
+        self.assertIn("no account with the email typo@test.org", attempt("typo@test.org", "old-password"))
+        self.assertIn("not an administrator (its role is member)", attempt("member@test.org", "old-password"))
+        # Without the right password, nothing about the role is shown
+        self.assertNotIn("its role is", attempt("member@test.org", "nope-nope"))
+        self.admin.is_suspended = True
+        db.session.commit()
+        self.assertIn("account is suspended", attempt("boss@test.org", "old-password"))
+
+    def test_cli_shows_account_status(self):
+        self.admin.role = "member"
+        db.session.commit()
+        r = app.test_cli_runner().invoke(args=["reset-admin-password", "boss@test.org"],
+                                         input="brand-new-pw\nbrand-new-pw\n")
+        self.assertIn("role: member  suspended: no", r.output)
+        self.assertIn("will be made an active, unsuspended admin", r.output)
+
 
 if __name__ == "__main__":
     unittest.main()

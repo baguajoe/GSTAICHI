@@ -224,7 +224,18 @@ class SecureIndexView(AdminIndexView):
                 email = (request.form.get("email") or "").strip().lower()
                 password = request.form.get("password") or ""
                 user = User.query.filter(func.lower(User.email) == email).first()
-                if user and check_password_hash(user.password, password) and user.role == "admin" and not user.is_suspended:
+                # Only someone who knows the password learns whether the account is an admin or suspended
+                password_ok = bool(user) and check_password_hash(user.password, password)
+                if not password_ok:
+                    # Name the email that was used, so a mistyped or autofilled address stands out
+                    error = (f"Wrong password for {user.email}." if user else
+                             f"There is no account with the email {email}. Check the spelling.")
+                elif user.role != "admin":
+                    error = (f"The password is right, but {user.email} is not an administrator "
+                             f"(its role is {user.role}).")
+                elif user.is_suspended:
+                    error = "This administrator account is suspended."
+                else:
                     session.clear()
                     session[SESSION_KEY] = user.id
                     user.last_login_at = datetime.utcnow()
@@ -234,7 +245,6 @@ class SecureIndexView(AdminIndexView):
                     if not next_url.startswith("/admin"):
                         next_url = url_for(".index")
                     return redirect(next_url)
-                error = "Wrong email or password, or this account is not an administrator."
         session["admin_csrf"] = secrets.token_urlsafe(32)
         notice = "Your password has been changed. You can sign in now." if request.args.get("reset") == "1" else None
         return render_template_string(LOGIN_PAGE, title="Admin Sign In", error=error, notice=notice, email=email,

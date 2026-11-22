@@ -268,6 +268,11 @@ def setup_tcc_commands(app):
         user = User.query.filter(func.lower(User.email) == email.strip().lower()).first()
         if user is None:
             raise click.ClickException(f"No user with email {email}. Use flask create-admin to make one.")
+        print(f"Account found: {user.email} (id {user.id})")
+        print(f"  role: {user.role}  suspended: {'yes' if user.is_suspended else 'no'}  "
+              f"active: {'yes' if user.is_active else 'no'}")
+        if user.role != "admin" or user.is_suspended or not user.is_active:
+            print("  It will be made an active, unsuspended admin.")
         # Always asked for (hidden, twice), never an argument, so it stays out of shell history
         password = click.prompt("New password", hide_input=True, confirmation_prompt=True)
         if len(password) < MIN_PASSWORD_LENGTH:
