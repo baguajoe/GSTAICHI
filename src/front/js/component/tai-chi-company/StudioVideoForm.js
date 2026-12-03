@@ -217,10 +217,14 @@ const StudioVideoForm = ({ mode, video, defaults = {}, questionId, onDone, onCan
                         <RichEditor ref={descriptionEditor} initialHtml={video ? video.long_description : ""} kind="description" labelledBy="v-long-label" />
                     </div>
                     <FormField id="v-publish" label="Show to members from" type="datetime-local" value={form.publish_at}
-                        onChange={set("publish_at")} hint="Leave as it is to show it as soon as it is ready." />
+                        onChange={set("publish_at")}
+                        hint={"Leave as it is to show it as soon as it is ready. Or pick a later date and time: the video goes "
+                            + "live by itself then, and is in the next Monday \"New this week\" email after that."} />
                     <label className="tcc-checkbox">
                         <input type="checkbox" checked={form.is_free_sample} onChange={set("is_free_sample")} />
-                        Free lesson (anyone with an account can watch it, without a plan)
+                        {isCorner
+                            ? "Free preview (anyone can watch it, even without an account; good for sharing on YouTube)"
+                            : "Free lesson (anyone with an account can watch it, without a plan)"}
                     </label>
 
                     {hasDraft && (

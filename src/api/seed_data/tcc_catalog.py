@@ -22,11 +22,12 @@ DEFAULT_SITE_SETTINGS = {
         {"key": "intermediate", "label": "Intermediate", "tier_rank": 2},
         {"key": "advanced", "label": "Advanced", "tier_rank": 3},
         {"key": "qigong", "label": "Qigong", "tier_rank": 1},
-        {"key": "vincents-corner", "label": "Vincent's Corner", "tier_rank": 1},
+        {"key": "vincents-corner", "label": "Vincent's Channel", "tier_rank": 1},
     ],
     "teacher_name": "Vincent",
-    "corner_name": "Vincent's Corner",
-    "corner_categories": ["Tip", "Correction", "Explanation", "Q&A", "Other"],
+    "corner_name": "Vincent's Channel",
+    "corner_categories": ["Prague Workshop", "Explanation", "Demonstration", "Tip", "Correction", "Q&A", "Other"],
+    "channel_description": "Workshops, explanations, demonstrations and tips from Vincent Chu.",
     "terms_of_service_text": """These videos and articles are for your personal use only.
 
 Your membership lets you watch the videos and read the articles yourself, on your own devices. You may not share your account, password or content with anyone else.

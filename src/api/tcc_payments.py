@@ -15,6 +15,7 @@ from .paypal import PayPalError
 from .notify import notify_school
 from .member_emails import plan_status_emails
 from .tcc_auth import role_required, get_current_user
+from .clean_input import note_source
 from .taichi_company import tcc
 
 STATUS_MAP = {
@@ -250,9 +251,11 @@ def link_subscription(user, subscription_id):
 @role_required()
 def confirm_subscription():
     user = get_current_user()
-    subscription_id = ((request.get_json(silent=True) or {}).get("subscription_id") or "").strip()
+    data = request.get_json(silent=True) or {}
+    subscription_id = (data.get("subscription_id") or "").strip()
     if not subscription_id:
         return jsonify({"msg": "Missing subscription."}), 400
+    note_source(user, data.get("ref"))  # where they came from, if their account does not have one yet
     try:
         sub = paypal.get_subscription(subscription_id)
     except PayPalError as e:

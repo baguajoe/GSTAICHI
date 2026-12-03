@@ -20,7 +20,7 @@ const Landing = () => {
             .catch(() => setSample(null));
     }, []);
 
-    // The levels; Qigong and the teacher's corner are listed separately below
+    // The levels; Qigong and Vincent's Channel are listed separately below
     const sectionLabels = (settings.video_sections || [])
         .filter(s => s.key !== "qigong" && s.key !== settings.corner_section)
         .map(s => s.label);
@@ -48,7 +48,7 @@ const Landing = () => {
                     <li><strong>Videos by level</strong>{sectionLabels.length > 0 && `: ${sectionLabels.join(", ")}`}</li>
                     <li><strong>A Qigong section</strong> for all members</li>
                     {settings.corner_name && (
-                        <li><strong>{settings.corner_name}</strong>: short videos from {settings.teacher_name} with tips, corrections and answers to your questions</li>
+                        <li><strong><Link to="/tai-chi-company/channel">{settings.corner_name}</Link></strong>: workshops, explanations, demonstrations and tips from {settings.teacher_name}, plus answers to your questions</li>
                     )}
                     <li><strong>Member articles</strong> on forms, history, health and more</li>
                     <li><strong>Over 21 instructional videos</strong>, with more added every month</li>

@@ -92,6 +92,8 @@ def note_pieces(session, count, now, device=None):
 
 
 def _check_bulk(session, now):
+    if session.user_id is None:
+        return  # a visitor's free preview: there is no account to look at
     recent = (PlaybackSession.query
               .filter(PlaybackSession.user_id == session.user_id, PlaybackSession.fetched_all_at >= now - BULK_WINDOW)
               .all())

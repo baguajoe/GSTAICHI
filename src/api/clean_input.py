@@ -18,3 +18,22 @@ def clean_text(value, keep_newlines=True):
         return " ".join(text.split())
     text = "\n".join(line.rstrip() for line in text.split("\n"))
     return re.sub(r"\n{3,}", "\n\n", text).strip()
+
+
+SOURCE_PATTERN = re.compile(r"[^a-z0-9_.-]+")
+MAX_SOURCE_LENGTH = 40
+
+
+def clean_source(value):
+    """A ?ref= value (where a member came from, e.g. "youtube"): lower case letters, numbers, - _ . only."""
+    if not isinstance(value, str):
+        return None
+    cleaned = SOURCE_PATTERN.sub("-", value.strip().lower()).strip("-.")[:MAX_SOURCE_LENGTH]
+    return cleaned or None
+
+
+def note_source(user, value):
+    """Saves where the member came from, unless an earlier one is already saved (the first one wins)."""
+    source = clean_source(value)
+    if source and not user.signup_source:
+        user.signup_source = source

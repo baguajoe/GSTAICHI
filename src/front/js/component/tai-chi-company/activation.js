@@ -1,6 +1,7 @@
 // After PayPal approves a subscription, the server checks it with PayPal before giving access. PayPal can take a
 // while to activate a new subscription, so the ID is kept in the browser and the check is repeated (also after a
 // page reload) until the plan is active. The server keeps the ID too, so the next sign-in can finish the job.
+import { getRef } from "./ref";
 import { apiFetch } from "./api";
 
 const KEY = "tcc_pending_subscription";
@@ -47,7 +48,7 @@ const RETRY_STATUSES = [0, 401, 408, 429, 500, 502, 503, 504];
 // One confirm attempt. Returns { result } when active, { pending: true } to try again, or { error } when final.
 export const confirmOnce = async (subscriptionId) => {
     try {
-        const result = await apiFetch("/api/tcc/subscription/confirm", { method: "POST", body: { subscription_id: subscriptionId } });
+        const result = await apiFetch("/api/tcc/subscription/confirm", { method: "POST", body: { subscription_id: subscriptionId, ref: getRef() } });
         return result && result.pending ? { pending: true } : { result };
     } catch (e) {
         if ((e.data && e.data.pending) || RETRY_STATUSES.includes(e.status)) return { pending: true, status: e.status };

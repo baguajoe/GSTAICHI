@@ -28,7 +28,7 @@ const Terms = () => {
         },
         {
             heading: "The Free plan",
-            body: <p>The Free plan lets you watch the free sample videos and read all the articles. No payment is needed.</p>
+            body: <p>The Free plan lets you watch the free lessons and the free previews in {settings.corner_name || "Vincent's Channel"}, and read all the articles. No payment is needed.</p>
         },
         {
             heading: "For your personal use only",

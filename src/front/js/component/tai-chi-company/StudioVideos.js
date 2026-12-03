@@ -49,6 +49,7 @@ const DigestStatus = ({ video }) => {
 };
 
 const VideoRow = ({ video, sectionLabel, onAction, busy }) => {
+    const { settings } = useTcc();
     const [confirmDelete, setConfirmDelete] = useState(false);
     const needsFile = ["Waiting for video", "Uploading", "Failed"].includes(video.studio_status);
     return (
@@ -62,7 +63,7 @@ const VideoRow = ({ video, sectionLabel, onAction, busy }) => {
                     <p className="tcc-badges">
                         <StatusBadge status={video.studio_status} />
                         <span className="tcc-badge tcc-badge-soon">{sectionLabel(video.section)}</span>
-                        {video.is_free_sample && <span className="tcc-badge tcc-badge-free">Free lesson</span>}
+                        {video.is_free_sample && <span className="tcc-badge tcc-badge-free">{video.section === settings.corner_section ? "Free preview" : "Free lesson"}</span>}
                         {video.show_in_library === false && <span className="tcc-badge tcc-badge-soon">In an article only</span>}
                         {video.chapters_draft && <span className="tcc-badge tcc-badge-founding">Chapters to review</span>}
                     </p>

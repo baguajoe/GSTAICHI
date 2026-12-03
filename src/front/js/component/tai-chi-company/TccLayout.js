@@ -5,13 +5,14 @@ import { useHomeScreenApp, useInstallPrompt } from "./homeScreenApp";
 import { InstallButton, MacInstalledNotice } from "./InstallApp";
 import HealthAgreement from "./HealthAgreement";
 import { LegalLinks } from "./legal";
+import { useRememberRef } from "./ref";
 import "../../../styles/taiChiCompany.css";
 
 const navItems = (settings, user) => [
     { to: "/tai-chi-company", label: "Home", end: true },
     { to: "/tai-chi-company/about", label: "About" },
     { to: "/tai-chi-company/library", label: "Library" },
-    { to: "/tai-chi-company/vincents-corner", label: settings.corner_name || "Corner" },
+    { to: "/tai-chi-company/channel", label: settings.corner_name || "Vincent's Channel" },
     { to: "/tai-chi-company/articles", label: "Articles" },
     { to: "/tai-chi-company/ask-vincent", label: `Ask ${settings.teacher_name || "Vincent"}` },
     { to: "/tai-chi-company/account", label: "Account" },
@@ -74,6 +75,7 @@ const TccFooter = () => {
 const TccShell = () => {
     const { settings, loadError, loadSite } = useTcc();
     useHomeScreenApp(settings);
+    useRememberRef();
 
     if (loadError) {
         return (

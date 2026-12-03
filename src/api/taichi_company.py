@@ -111,7 +111,8 @@ def library_videos():
 def _card(video, viewer):
     data = video.serialize_card()
     rank = viewer.effective_tier_rank if viewer else 0
-    data["locked"] = not video.is_free_sample and video.tier_rank > rank
+    # A free lesson is never "locked": without an account the page asks to sign in (channel previews just play)
+    data["locked"] = not video.is_free_sample and video.access_rank > rank
     path = data.pop("thumbnail_path")
     base = os.getenv("MEDIA_BASE_URL", "").rstrip("/")
     data["thumbnail_url"] = f"{base}/{path.lstrip('/')}" if path and base else None
@@ -167,4 +168,4 @@ def get_video(slug):
 
 
 # Route modules register on the same blueprint
-from . import tcc_encoding, tcc_playback, tcc_payments, tcc_articles, tcc_studio, tcc_questions, tcc_profile, tcc_emails  # noqa: E402,F401
+from . import tcc_encoding, tcc_playback, tcc_payments, tcc_articles, tcc_studio, tcc_questions, tcc_profile, tcc_emails, tcc_channel  # noqa: E402,F401

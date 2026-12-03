@@ -29,9 +29,11 @@ export const VideoBadges = ({ video }) => (
 );
 
 const VideoCard = ({ video }) => {
+    const { settings } = useTcc();
     const duration = formatDuration(video.duration_seconds);
+    const to = video.section === settings.corner_section ? `/tai-chi-company/channel/${video.slug}` : `/tai-chi-company/watch/${video.slug}`;
     return (
-        <Link to={`/tai-chi-company/watch/${video.slug}`} className="tcc-video-card">
+        <Link to={to} className="tcc-video-card">
             <VideoThumbnail video={video} />
             <div className="tcc-video-card-body">
                 <VideoBadges video={video} />

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useTcc } from "../../component/tai-chi-company/TccContext";
+import { getRef } from "../../component/tai-chi-company/ref";
 import { apiFetch } from "../../component/tai-chi-company/api";
 import TierCards, { IntervalToggle, FoundingBanner } from "../../component/tai-chi-company/TierCards";
 import FormField, { FormMessage } from "../../component/tai-chi-company/FormField";
@@ -65,7 +66,7 @@ const Join = () => {
         }
         setBusy(true);
         try {
-            await apiFetch("/api/signup", { method: "POST", body: { ...form, agree_terms: true, plan_choice: freeChosen ? "free" : "paid" }, auth: false });
+            await apiFetch("/api/signup", { method: "POST", body: { ...form, agree_terms: true, plan_choice: freeChosen ? "free" : "paid", ref: getRef() }, auth: false });
             await login(form.email, form.password);
             setJustJoined(true);
         } catch (err) {

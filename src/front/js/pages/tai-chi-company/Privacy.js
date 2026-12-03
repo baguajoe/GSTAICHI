@@ -12,8 +12,9 @@ const Privacy = () => {
                 <li>Your name and email address</li>
                 <li>Your password, stored securely so that nobody can read it, not even us</li>
                 <li>Your plan</li>
-                <li>Which videos you watch, and how far you got</li>
+                <li>Which videos you watch, and where you stopped, so each video can start there next time</li>
                 <li>Questions you send {teacher}</li>
+                <li>Where you came from, if the link you used said so (for example a link under one of {teacher}'s YouTube videos)</li>
             </ul>
         },
         {
@@ -39,7 +40,7 @@ const Privacy = () => {
         },
         {
             heading: "Cookies",
-            body: <p>We only use what is needed to keep you signed in.</p>
+            body: <p>We only use what is needed to keep you signed in, and to remember the link you came from until you sign up.</p>
         }
     ];
     return <LegalPage title="Privacy Policy" intro="What we keep about you, and why, in plain language." sections={sections} />;

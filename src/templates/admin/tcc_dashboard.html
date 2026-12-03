@@ -112,6 +112,20 @@
       </div>
 
       <div class="panel panel-default">
+        <div class="panel-heading">Signups and paid subscribers by source</div>
+        {% if stats.sources %}
+        <table class="table">
+          <tr><th rowspan="2">Source</th><th colspan="2">Signups</th><th colspan="2">Paid subscribers</th></tr>
+          <tr><th>Last 30 days</th><th>All time</th><th>Last 30 days</th><th>All time</th></tr>
+          {% for r in stats.sources %}<tr><td>{{ r.source }}</td><td>{{ r.signups_30d }}</td><td>{{ r.signups_all }}</td><td>{{ r.paid_30d }}</td><td>{{ r.paid_all }}</td></tr>{% endfor %}
+        </table>
+        {% else %}<div class="panel-body">No members yet.</div>{% endif %}
+        <div class="panel-footer">The source is the <code>?ref=</code> on the first link a member came in with, for example
+          <code>{{ (frontend or '') }}/tai-chi-company/channel?ref=youtube</code>. Saved when they sign up or start paying; the first one wins.
+          "(no ref)" = members who came without one, or joined before this was counted (December 2026).</div>
+      </div>
+
+      <div class="panel panel-default">
         <div class="panel-heading">Most read articles</div>
         {% if stats.most_read %}
         <table class="table">

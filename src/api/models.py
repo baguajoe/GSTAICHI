@@ -48,6 +48,9 @@ class User(db.Model):
     # (they get the paid welcome as soon as their plan starts, or the free one if they did not pay)
     welcome_due_at = db.Column(db.DateTime, nullable=True)
     welcome_sent_at = db.Column(db.DateTime, nullable=True)
+    # Where the member first came from: the ?ref= on the link they arrived with (for example "youtube"),
+    # saved when they signed up or subscribed. The first one wins; empty = no ref.
+    signup_source = db.Column(db.String(40), nullable=True, index=True)
 
     current_plan = db.relationship("Plan", foreign_keys=[current_plan_id])
 
@@ -189,7 +192,10 @@ class Book(db.Model):
         }
 
 VIDEO_STATUSES = ("placeholder", "uploading", "processing", "ready", "failed")
-CORNER_SECTION = "vincents-corner"  # section key for the teacher's short videos (label comes from SiteSettings.corner_name)
+# Section key for the teacher's channel ("Vincent's Channel"; the label comes from SiteSettings.corner_name).
+# The key is from when it was called Vincent's Corner and must not change: videos use it.
+CORNER_SECTION = "vincents-corner"
+CHANNEL_NEW_DAYS = 7  # a channel video shows a "New" badge for this many days
 
 
 class Video(db.Model):
@@ -275,6 +281,20 @@ class Video(db.Model):
     def is_coming_soon(self):
         return not self.hls_master_path or self.status != "ready"
 
+    @property
+    def is_channel(self):
+        return self.section == CORNER_SECTION
+
+    @property
+    def is_channel_preview(self):
+        """A channel video marked "Free preview": anyone can watch it, even without an account."""
+        return self.is_channel and bool(self.is_free_sample)
+
+    @property
+    def access_rank(self):
+        """The plan level needed to watch it. Every paid level includes the whole channel."""
+        return 1 if self.is_channel else (self.tier_rank or 1)
+
     def serialize(self):
         return {
             "id": self.id,
@@ -311,6 +331,7 @@ class Video(db.Model):
             "coming_soon": self.is_coming_soon,
             "publish_at": self.publish_at.isoformat() if self.publish_at else None,
             "sort_order": self.sort_order,
+            "views": self.views or 0,
         }
 
 
@@ -473,7 +494,10 @@ class SiteSettings(db.Model):
     video_sections = db.Column(db.JSON, nullable=True)  # [{"key": "beginner", "label": "Beginner", "tier_rank": 1}, ...]
     teacher_name = db.Column(db.String(120), nullable=False, default="", server_default="")  # "Latest from ...", "Ask ..."
     corner_name = db.Column(db.String(120), nullable=False, default="", server_default="")  # the teacher's short-video section
-    corner_categories = db.Column(db.JSON, nullable=True)  # ["Tip", "Correction", ...]
+    corner_categories = db.Column(db.JSON, nullable=True)  # ["Prague Workshop", "Explanation", ...]
+    # The channel page's banner: a picture address (wide, about 2560 x 420) and a one-line description
+    channel_banner_url = db.Column(db.String(500), nullable=True)
+    channel_description = db.Column(db.String(300), nullable=True)
     founding_member_end_date = db.Column(db.DateTime, nullable=True)
     # The moving member email/number over playing videos. Off for now; the code stays so it can be switched back on.
     video_watermark = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
@@ -509,6 +533,8 @@ class SiteSettings(db.Model):
             "corner_name": self.corner_name,
             "corner_section": CORNER_SECTION,
             "corner_categories": self.corner_categories or [],
+            "channel_banner_url": self.channel_banner_url,
+            "channel_description": self.channel_description,
             "founding_member_end_date": self.founding_member_end_date.isoformat() if self.founding_member_end_date else None,
             "refund_days": self.refund_days if self.refund_days is not None else 7,
             # The Terms and Privacy pages only mention the watermark while it is switched on
@@ -618,7 +644,8 @@ def _uuid_str():
 class PlaybackSession(db.Model):
     __tablename__ = "playback_session"
     id = db.Column(db.String(36), primary_key=True, default=_uuid_str)
-    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
+    # Empty for a visitor without an account watching a free preview in the channel
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=True, index=True)
     video_id = db.Column(db.Integer, db.ForeignKey("video.id"), nullable=False)
     started_at = db.Column(db.DateTime, default=datetime.utcnow, server_default=db.func.now())
     last_heartbeat_at = db.Column(db.DateTime, default=datetime.utcnow)
@@ -766,6 +793,38 @@ class DigestRecipient(db.Model):
     sent_at = db.Column(db.DateTime, nullable=True)
 
     user = db.relationship("User")
+
+
+PROGRESS_BUCKET_SECONDS = 5
+
+
+class VideoProgress(db.Model):
+    """Where a member stopped in a video, so it starts there next time (and the red bar on its picture).
+    Saved from the player's heartbeats. watched / percent_watched / completed_at are for the "Done" feature
+    of the video player upgrade that is not shipped yet; this release only uses the position."""
+    __tablename__ = "video_progress"
+    __table_args__ = (db.UniqueConstraint("user_id", "video_id", name="uq_video_progress_user_video"),)
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="CASCADE"), nullable=False, index=True)
+    video_id = db.Column(db.Integer, db.ForeignKey("video.id", ondelete="CASCADE"), nullable=False)
+    position_seconds = db.Column(db.Integer, nullable=False, default=0, server_default="0")
+    duration_seconds = db.Column(db.Integer, nullable=True)
+    watched = db.Column(db.Text, nullable=True)
+    percent_watched = db.Column(db.Integer, nullable=False, default=0, server_default="0")
+    completed_at = db.Column(db.DateTime, nullable=True)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, index=True)
+
+    video = db.relationship("Video")
+
+
+class VideoView(db.Model):
+    """One row per member and video: a video's view count goes up once per member, the first time they play it."""
+    __tablename__ = "video_view"
+    __table_args__ = (db.UniqueConstraint("user_id", "video_id", name="uq_video_view_user_video"),)
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="CASCADE"), nullable=False)
+    video_id = db.Column(db.Integer, db.ForeignKey("video.id", ondelete="CASCADE"), nullable=False, index=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, server_default=db.func.now())
 
 
 class WebhookEvent(db.Model):

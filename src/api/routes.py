@@ -3,6 +3,7 @@ from api.models import db, User, Class, Book, Video, Article, SiteSettings
 from api.extensions import limiter
 from api.tcc_auth import role_required
 from api.send_email import send_email
+from api.clean_input import note_source
 from api.member_emails import kick as kick_email_sender, PAID_WELCOME_WAIT
 from flask_cors import CORS
 from flask_jwt_extended import create_access_token, get_jwt_identity, jwt_required
@@ -48,6 +49,7 @@ def create_signup():
     new_user = User(email=email, password=hashed_password, is_active=True, name=name or None,
                     agreed_terms_at=datetime.utcnow(),
                     welcome_due_at=datetime.utcnow() + (PAID_WELCOME_WAIT if paying_next else timedelta(0)))
+    note_source(new_user, data.get("ref"))  # the ?ref= on the link they first arrived with (e.g. youtube)
     db.session.add(new_user)
     db.session.commit()
     kick_email_sender()

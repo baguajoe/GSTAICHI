@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, Navigate, useParams } from "react-router-dom";
 import { useTcc } from "../../component/tai-chi-company/TccContext";
 import { apiFetch, formatDuration } from "../../component/tai-chi-company/api";
 import PlaceholderPlayer from "../../component/tai-chi-company/PlaceholderPlayer";
@@ -41,7 +41,7 @@ const SignInToWatch = () => {
 
 const Watch = () => {
     const { slug } = useParams();
-    const { user, userLoaded } = useTcc();
+    const { user, userLoaded, settings } = useTcc();
     const [video, setVideo] = useState(null);
     const [error, setError] = useState(null);
     const [reload, setReload] = useState(0);
@@ -65,6 +65,8 @@ const Watch = () => {
         );
     }
     if (!video) return <p className="tcc-page tcc-center">Loading…</p>;
+    // Videos in Vincent's Channel have their own page (old links and emails still come here)
+    if (video.section === settings.corner_section) return <Navigate to={`/tai-chi-company/channel/${video.slug}`} replace />;
 
     const duration = formatDuration(video.duration_seconds);
 

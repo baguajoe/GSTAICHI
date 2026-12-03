@@ -148,7 +148,7 @@ class SecureIndexView(AdminIndexView):
             return redirect(url_for('.login', next=request.full_path))
         session.setdefault("admin_form_csrf", secrets.token_urlsafe(32))
         return self.render('admin/tcc_dashboard.html', stats=dashboard_stats(), settings=SiteSettings.get(),
-                           csrf_token=session["admin_form_csrf"])
+                           csrf_token=session["admin_form_csrf"], frontend=os.getenv("FRONTEND_URL", "").rstrip("/"))
 
     def _checked_user(self, user_id):
         admin = current_admin()
@@ -527,7 +527,7 @@ LINK_PAYPAL_PAGE = """{% extends 'admin/master.html' %}
 
 
 SECTION_CHOICES = [("beginner", "Beginner"), ("intermediate", "Intermediate"), ("advanced", "Advanced"),
-                   ("qigong", "Qigong"), (CORNER_SECTION, "Teacher's corner")]
+                   ("qigong", "Qigong"), (CORNER_SECTION, "Vincent's Channel")]
 
 
 class EmailsView(AdminOnlyMixin, BaseView):
@@ -727,7 +727,18 @@ class SiteSettingsAdmin(SecureModelView):
             "description": "How many practice videos one paying member can send with their questions each calendar "
                            "month. 0 turns off new videos. Changing this takes effect straight away.",
             "validators": [NumberRange(min=0, max=100)]},
-        "video_sections": {"description": 'List of {"key", "label", "tier_rank"}. Keys must not change once videos use them.'},
+        "video_sections": {"description": 'List of {"key", "label", "tier_rank"}. Keys must not change once videos use them '
+                                          '(Vincent\'s Channel keeps the key "vincents-corner").'},
+        "corner_name": {"label": "Channel name", "description": "The name of Vincent's Channel in the menu, on the channel "
+                                                               "page and in the weekly email."},
+        "corner_categories": {"label": "Channel categories",
+                              "description": 'The channel\'s tabs and the Studio\'s "Type of video" list, e.g. '
+                                             '["Prague Workshop", "Explanation", "Demonstration", "Tip", "Correction", "Q&A", "Other"].'},
+        "channel_banner_url": {"label": "Channel banner picture",
+                               "description": "Address of a wide picture across the top of the channel page (about 2560 x 420 "
+                                              "pixels). Empty = a plain banner in the site color."},
+        "channel_description": {"label": "Channel description",
+                                "description": "One line under the channel name on the channel page."},
     }
 
 
@@ -791,12 +802,13 @@ class SecurityEventAdmin(SecureModelView):
         flash(f"{len(users)} account(s) suspended.")
 
 
-QUESTION_FILTERS = (("new", "New"), ("answered", "Answered"), ("ideas", "Ideas for the corner"), ("all", "All"))
+CHANNEL_NAME = "Vincent's Channel"
+QUESTION_FILTERS = (("new", "New"), ("answered", "Answered"), ("ideas", "Ideas for the channel"), ("all", "All"))
 
 
 class QuestionsInbox(AdminOnlyMixin, BaseView):
     """Ask Vincent inbox: newest first. Answer here (shown under the member's My questions and emailed to them),
-    mark answered (for example after replying by email), or keep it as an idea for a corner video."""
+    mark answered (for example after replying by email), or keep it as an idea for a channel video."""
 
     def _csrf(self):
         session.setdefault("admin_form_csrf", secrets.token_urlsafe(32))
@@ -866,7 +878,7 @@ class QuestionsInbox(AdminOnlyMixin, BaseView):
         elif do == "idea":
             question.is_corner_idea = not question.is_corner_idea
             db.session.commit()
-            flash(f"Kept as an idea for {SiteSettings.get().corner_name or 'the corner'}." if question.is_corner_idea
+            flash(f"Kept as an idea for {SiteSettings.get().corner_name or CHANNEL_NAME}." if question.is_corner_idea
                   else "No longer marked as an idea.")
         return redirect(url_for('.index', show=request.args.get("show", "new")) + f"#q{question.id}")
 

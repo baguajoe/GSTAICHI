@@ -244,7 +244,7 @@ def _unlocked(rank):
     items = [f"{label} videos" for label in levels if label]
     teacher = settings.teacher_name or "Vincent"
     if settings.corner_name:
-        items.append(f"{settings.corner_name}: short videos from {teacher}")
+        items.append(f"{settings.corner_name}: workshops, explanations, demonstrations and tips from {teacher}")
     items.append(f"Ask {teacher}: send {teacher} your questions")
     items.append("All the member articles")
     return items
@@ -357,8 +357,12 @@ def payment_failed_email(user):
 
 
 def video_plan_label(video):
+    if video.is_channel_preview:
+        return "Free preview: anyone can watch it"
     if video.is_free_sample:
         return "Free lesson: every member can watch it"
+    if video.is_channel:
+        return "Included with every paid plan"
     return f"Part of the {_tier_name(video.tier_rank)} plan"
 
 
@@ -375,7 +379,7 @@ def new_video_email(user, video):
     if video.short_description:
         blocks.append(("p", video.short_description))
     blocks.append(("p", video_plan_label(video)))
-    watch_url = app_url(f"/watch/{video.slug}")
+    watch_url = app_url(f"/channel/{video.slug}" if video.is_channel else f"/watch/{video.slug}")
     if can_watch(user, video):
         button = ("Watch now", watch_url)
         after = []
@@ -493,9 +497,12 @@ def digest_email(user, articles, videos, rank=None):
     by default the member's own. Videos the member's plan cannot play are listed apart with "Upgrade to watch"."""
     from .tcc_articles import reading_minutes
     rank = user.effective_tier_rank if rank is None else rank
-    watchable = [v for v in videos if v.is_free_sample or rank >= v.tier_rank]
+    channel = [v for v in videos if v.is_channel]
+    videos = [v for v in videos if not v.is_channel]
+    watchable = [v for v in videos if v.is_free_sample or rank >= v.access_rank]
     locked = [v for v in videos if v not in watchable]
-    items = [i.title for i in articles + watchable + locked]
+    videos = videos + channel
+    items = [i.title for i in articles + channel + watchable + locked]
     app_name = SiteSettings.get().app_name or "The Tai Chi Company"
     subject = f"New this week: {items[0]}" + (f" and {len(items) - 1} more" if len(items) > 1 else "")
     count = []
@@ -510,6 +517,14 @@ def digest_email(user, articles, videos, rank=None):
         for a in articles:
             meta = " · ".join(x for x in (a.category, f"{reading_minutes(a.content)} min read") if x)
             blocks.append(("item", a.title, app_url(f"/articles/{a.id}"), meta, a.summary or "", "Read the article"))
+    if channel:
+        blocks.append(("h2", SiteSettings.get().corner_name or "Vincent's Channel"))
+        for v in channel:
+            free = v.is_channel_preview
+            can = free or rank >= v.access_rank
+            meta = " · ".join(x for x in ("Free preview" if free else "", v.category, _minutes(v.duration_seconds)) if x)
+            blocks.append(("item", v.title, app_url(f"/channel/{v.slug}"), meta, v.short_description or "",
+                           "Watch now" if can else "Join to watch"))
     if watchable:
         blocks.append(("h2", "New videos"))
         for v in watchable:

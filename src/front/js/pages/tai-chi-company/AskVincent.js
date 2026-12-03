@@ -89,7 +89,7 @@ const AskVincent = () => {
     const intro = (
         <p className="tcc-lead">
             Have a question about your practice? Send it to {name}. He reads every question himself,
-            and some answers become short videos in {settings.corner_name || "the corner"}.
+            and some answers become videos in {settings.corner_name || "Vincent's Channel"}.
         </p>
     );
 

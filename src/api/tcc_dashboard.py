@@ -44,6 +44,32 @@ def most_watched(since):
             for r in rows]
 
 
+NO_SOURCE = "(no ref)"
+
+
+def _count_by_source(query):
+    return Counter({source or NO_SOURCE: n for source, n in
+                    query.with_entities(User.signup_source, func.count(User.id)).group_by(User.signup_source).all()})
+
+
+def signups_by_source(now=None):
+    """Where members came from (the ?ref= on their first link, e.g. youtube): new accounts and members who
+    started paying, in the last 30 days and all time. Most signups first."""
+    since = (now or datetime.utcnow()) - timedelta(days=30)
+    members = User.query.filter(User.role == "member")
+    paid = members.filter(User.subscribed_at.isnot(None))
+    counts = {
+        "signups_30d": _count_by_source(members.filter(User.created_at >= since)),
+        "signups_all": _count_by_source(members),
+        "paid_30d": _count_by_source(paid.filter(User.subscribed_at >= since)),
+        "paid_all": _count_by_source(paid),
+    }
+    sources = set().union(*counts.values())
+    rows = [{"source": s, **{k: c[s] for k, c in counts.items()}} for s in sources]
+    rows.sort(key=lambda r: (r["source"] == NO_SOURCE, -r["signups_all"], -r["paid_all"], r["source"]))
+    return rows
+
+
 def dashboard_stats(now=None):
     now = now or datetime.utcnow()
     month = _month_start(now)
@@ -62,6 +88,7 @@ def dashboard_stats(now=None):
         "new_subscribers": User.query.filter(User.role == "member", User.subscribed_at >= month).count(),
         "cancellations": User.query.filter(User.role == "member", User.cancelled_at >= month).count(),
         "most_watched": most_watched(now - timedelta(days=30)),
+        "sources": signups_by_source(now),
         "most_read": [{"title": a.title, "reads": a.read_count or 0} for a in
                       Article.query.filter(Article.members_only.is_(True), Article.read_count > 0)
                       .order_by(Article.read_count.desc()).limit(TOP).all()],

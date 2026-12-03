@@ -33,7 +33,8 @@ import TccWatch from "./pages/tai-chi-company/Watch";
 import TccArticles from "./pages/tai-chi-company/Articles";
 import TccAccount from "./pages/tai-chi-company/Account";
 import TccTerms from "./pages/tai-chi-company/Terms";
-import TccVincentsCorner from "./pages/tai-chi-company/VincentsCorner";
+import TccChannel, { CornerRedirect } from "./pages/tai-chi-company/Channel";
+import TccChannelWatch from "./pages/tai-chi-company/ChannelWatch";
 import TccAddToPhone from "./pages/tai-chi-company/AddToPhone";
 import TccAbout from "./pages/tai-chi-company/About";
 import TccArticleReader from "./pages/tai-chi-company/ArticleReader";
@@ -98,7 +99,10 @@ const Layout = () => {
                                     <Route element={<TccPrivacy />} path="privacy" />
                                     <Route element={<TccRefunds />} path="refunds" />
                                     <Route element={<TccHealthDisclaimer />} path="health" />
-                                    <Route element={<TccVincentsCorner />} path="vincents-corner" />
+                                    <Route element={<TccChannel />} path="channel" />
+                                    <Route element={<TccChannelWatch />} path="channel/:slug" />
+                                    {/* Vincent's Corner was renamed Vincent's Channel */}
+                                    <Route element={<CornerRedirect />} path="vincents-corner" />
                                     <Route element={<TccAskVincent />} path="ask-vincent" />
                                     <Route element={<TccAddToPhone />} path="add-to-phone" />
                                     <Route element={<TccAbout />} path="about" />

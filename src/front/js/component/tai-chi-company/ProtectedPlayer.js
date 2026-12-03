@@ -6,6 +6,8 @@ import { loadCastSdk, watchCastDevices, castVideo, stopCasting } from "./castToT
 
 // Protected video player: AES-128 HLS through hls.js, or Safari's own player on Apple devices,
 // with a moving watermark (when switched on in admin settings), the 2-device limit, heartbeats, and casting to TVs.
+// Members' videos start where they stopped (the server sends resume_from). Free previews in Vincent's Channel
+// also play for visitors without an account (no watermark; the session id is their proof).
 
 const isAppleDevice = () => {
     const ua = navigator.userAgent;
@@ -25,11 +27,20 @@ const formatTime = (seconds) => {
 // Hook for future DRM (FairPlay / Widevine). The backend sends drm: null for AES-128 HLS today.
 const drmConfigFor = (drm) => (drm ? { emeEnabled: true } : {});
 
-const stopSessionInBackground = (sessionId) => {
+// The member pressed "I understand" once on this visit, so the next video can start by itself (auto-play)
+let noticeAccepted = false;
+
+const authHeaders = () => {
+    const token = getToken();
+    return token ? { Authorization: `Bearer ${token}` } : {};
+};
+
+const stopSessionInBackground = (sessionId, position) => {
     if (!sessionId) return;
     try {
         fetch(`${process.env.BACKEND_URL}/api/tcc/stop/${sessionId}`, {
-            method: "POST", keepalive: true, headers: { Authorization: `Bearer ${getToken()}` }
+            method: "POST", keepalive: true, headers: { ...authHeaders(), "Content-Type": "application/json" },
+            body: JSON.stringify(typeof position === "number" ? { position: Math.floor(position) } : {})
         });
     } catch (e) {
         // The session also ends by itself 60 seconds after the last heartbeat
@@ -37,8 +48,10 @@ const stopSessionInBackground = (sessionId) => {
 };
 
 // showChapters: false when the page shows its own chapter list (the Studio's Review chapters).
+// onEnded: called when the video plays to the end. autoStart: start without the notice when the member
+// already accepted it on this visit (the channel's auto-play of the next video).
 // The ref gives seek(seconds) and currentTime(); a seek before the video has started waits for it to start.
-const ProtectedPlayer = forwardRef(({ video, showChapters = true }, ref) => {
+const ProtectedPlayer = forwardRef(({ video, showChapters = true, onEnded, autoStart = false }, ref) => {
     const { user } = useTcc();
     const stageRef = useRef(null);
     const videoRef = useRef(null);
@@ -49,6 +62,8 @@ const ProtectedPlayer = forwardRef(({ video, showChapters = true }, ref) => {
     const watermarkRef = useRef(null);
     const castingRef = useRef(null);
     const pendingSeekRef = useRef(null);
+    const onEndedRef = useRef(onEnded);
+    onEndedRef.current = onEnded;
 
     const [phase, setPhase] = useState("notice"); // notice | starting | playing | limit | stopped
     const [message, setMessage] = useState(null);
@@ -58,6 +73,7 @@ const ProtectedPlayer = forwardRef(({ video, showChapters = true }, ref) => {
     const [canCast, setCanCast] = useState(false);
     const [canAirPlay, setCanAirPlay] = useState(false);
     const [casting, setCasting] = useState(null); // "tv" | "airplay" | null
+    const [resumedFrom, setResumedFrom] = useState(0);
 
     const ratio = video.width && video.height ? video.width / video.height : 16 / 9;
 
@@ -66,15 +82,16 @@ const ProtectedPlayer = forwardRef(({ video, showChapters = true }, ref) => {
         heartbeatRef.current = null;
         if (watermarkRef.current) watermarkRef.current.stop();
         watermarkRef.current = null;
+        const v = videoRef.current;
+        const position = v && sessionRef.current ? v.currentTime : undefined;
         if (hlsRef.current) hlsRef.current.destroy();
         hlsRef.current = null;
-        const v = videoRef.current;
         if (v) {
             v.pause();
             v.removeAttribute("src");
             v.load();
         }
-        if (stopOnServer) stopSessionInBackground(sessionRef.current);
+        if (stopOnServer) stopSessionInBackground(sessionRef.current, position);
         sessionRef.current = null;
     }, []);
 
@@ -131,7 +148,8 @@ const ProtectedPlayer = forwardRef(({ video, showChapters = true }, ref) => {
                 xhrSetup: (xhr, url) => {
                     // Only the key request goes to our API; video pieces go to the media Worker with their token
                     if (url.includes("/api/tcc/key/")) {
-                        xhr.setRequestHeader("Authorization", `Bearer ${getToken()}`);
+                        const token = getToken();
+                        if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
                         xhr.setRequestHeader("X-Playback-Session", sessionRef.current);
                     }
                 }
@@ -185,6 +203,13 @@ const ProtectedPlayer = forwardRef(({ video, showChapters = true }, ref) => {
         playInfoRef.current = info;
         sessionRef.current = info.session_id;
         setChapters(info.chapters || []);
+        // Start where the member stopped last time, unless the page asked for a place (a chapter, a time link)
+        if (pendingSeekRef.current === null && info.resume_from > 0) {
+            pendingSeekRef.current = info.resume_from;
+            setResumedFrom(info.resume_from);
+        } else {
+            setResumedFrom(0);
+        }
         setPhase("playing");
         if (info.watermark_text) startWatermark(info.watermark_text); // no text: the watermark is switched off in admin
         startHeartbeat(info.heartbeat_seconds || 20);
@@ -196,6 +221,26 @@ const ProtectedPlayer = forwardRef(({ video, showChapters = true }, ref) => {
             // Some phones need a second tap on the video's own play button; the controls are showing
         }
     }, [video.slug, attachSource, startWatermark, startHeartbeat, applyPendingSeek]);
+
+    // Accepting the notice once is enough for the rest of the visit
+    const acceptAndStart = () => {
+        noticeAccepted = true;
+        start();
+    };
+
+    useEffect(() => {
+        if (autoStart && noticeAccepted) start();
+    }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+    // The end of the video: the channel page counts down to the next one
+    useEffect(() => {
+        const v = videoRef.current;
+        const ended = () => {
+            if (onEndedRef.current) onEndedRef.current();
+        };
+        v.addEventListener("ended", ended);
+        return () => v.removeEventListener("ended", ended);
+    }, []);
 
     // Pause when the member switches to another tab or app (unless the video is playing on a TV)
     useEffect(() => {
@@ -263,7 +308,7 @@ const ProtectedPlayer = forwardRef(({ video, showChapters = true }, ref) => {
 
     // Stop cleanly when leaving the page
     useEffect(() => {
-        const onLeave = () => stopSessionInBackground(sessionRef.current);
+        const onLeave = () => stopSessionInBackground(sessionRef.current, videoRef.current ? videoRef.current.currentTime : undefined);
         window.addEventListener("pagehide", onLeave);
         return () => {
             window.removeEventListener("pagehide", onLeave);
@@ -327,7 +372,7 @@ const ProtectedPlayer = forwardRef(({ video, showChapters = true }, ref) => {
         isPlaying: () => phase === "playing"
     }), [seek, phase]);
 
-    const licensedTo = user.name || user.email;
+    const licensedTo = user ? user.name || user.email : null;
     return (
         <div className="tcc-player-wrap">
             <div
@@ -351,8 +396,10 @@ const ProtectedPlayer = forwardRef(({ video, showChapters = true }, ref) => {
                 {phase === "notice" && (
                     <div className="tcc-player-overlay">
                         <p className="tcc-player-title">Before you watch</p>
-                        <p>This video is licensed to <strong>{licensedTo}</strong>. Recording or sharing is prohibited and traceable.</p>
-                        <button type="button" className="custom-btn1 tcc-btn tcc-btn-big" onClick={() => start()}>
+                        {licensedTo
+                            ? <p>This video is licensed to <strong>{licensedTo}</strong>. Recording or sharing is prohibited and traceable.</p>
+                            : <p>This is a free preview. Recording, downloading or sharing the video is prohibited.</p>}
+                        <button type="button" className="custom-btn1 tcc-btn tcc-btn-big" onClick={acceptAndStart}>
                             I understand, play the video
                         </button>
                     </div>
@@ -395,6 +442,12 @@ const ProtectedPlayer = forwardRef(({ video, showChapters = true }, ref) => {
 
             {phase === "playing" && (
                 <div className="tcc-player-buttons">
+                    {resumedFrom > 0 && (
+                        <button type="button" className="tcc-btn tcc-btn-outline"
+                            onClick={() => { setResumedFrom(0); seek(0); }}>
+                            Started at {formatTime(resumedFrom)}, where you stopped. Start from the beginning
+                        </button>
+                    )}
                     <button type="button" className="tcc-btn tcc-btn-outline" onClick={toggleFullscreen}>Full screen</button>
                     {canCast && !casting && (
                         <button type="button" className="tcc-btn tcc-btn-outline" onClick={castToTv}>Play on TV (Chromecast)</button>

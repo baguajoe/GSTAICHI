@@ -49,7 +49,7 @@
   <div class="q {{ 'answered' if q.status == 'answered' else '' }}" id="q{{ q.id }}">
     <p class="meta">
       {% if q.status == 'answered' %}<span class="label label-success">Answered</span>{% else %}<span class="label label-danger">New</span>{% endif %}
-      {% if q.is_corner_idea %}<span class="label label-warning">Idea for {{ settings.corner_name or 'the corner' }}</span>{% endif %}
+      {% if q.is_corner_idea %}<span class="label label-warning">Idea for {{ settings.corner_name or "Vincent's Channel" }}</span>{% endif %}
       <span class="muted">&nbsp;{{ q.created_at.strftime('%b %d, %Y %H:%M') }} UTC</span>
     </p>
     <h2>{{ q.subject or '(no subject)' }}</h2>
@@ -93,7 +93,7 @@
       {% else %}
         <button class="btn btn-success" type="submit" name="do" value="answered">Mark answered (no email)</button>
       {% endif %}
-      <button class="btn btn-warning" type="submit" name="do" value="idea">{{ 'Not an idea any more' if q.is_corner_idea else 'Idea for ' ~ (settings.corner_name or "Vincent's Corner") }}</button>
+      <button class="btn btn-warning" type="submit" name="do" value="idea">{{ 'Not an idea any more' if q.is_corner_idea else 'Idea for ' ~ (settings.corner_name or "Vincent's Channel") }}</button>
     </form>
   </div>
   {% endfor %}
