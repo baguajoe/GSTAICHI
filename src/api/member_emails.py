@@ -688,18 +688,31 @@ def _send_due_welcomes(now):
 _local_lock = threading.Lock()
 
 
+def _check_worker(now):
+    """Emails the admin when uploaded videos wait over an hour for the video worker (encoding_watch.py).
+    Its own problems must never stop the member emails."""
+    from .encoding_watch import alert_stalled
+    try:
+        alert_stalled(now)
+    except Exception as e:
+        db.session.rollback()
+        print(f"Worker check failed: {type(e).__name__}: {e}")
+
+
 def process_queue(now=None):
     """One round of the sender loop. Safe to call from several processes at once."""
     now = now or datetime.utcnow()
     if db.engine.dialect.name != "postgresql":
         with _local_lock:
             _send_due_welcomes(now)
+            _check_worker(now)
             return _send_announcement_batch(now) + _send_digest_batch(now)
     with db.engine.connect() as lock_conn:
         if not lock_conn.execute(text("SELECT pg_try_advisory_lock(:k)"), {"k": LOCK_KEY}).scalar():
             return 0  # another copy of the API is sending right now
         try:
             _send_due_welcomes(now)
+            _check_worker(now)
             return _send_announcement_batch(now) + _send_digest_batch(now)
         finally:
             lock_conn.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": LOCK_KEY})

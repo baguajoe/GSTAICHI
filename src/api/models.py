@@ -630,6 +630,8 @@ class EncodingJob(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.utcnow, server_default=db.func.now())
     started_at = db.Column(db.DateTime, nullable=True)
     finished_at = db.Column(db.DateTime, nullable=True)
+    # When the admin was emailed that this job has waited over an hour without the worker starting it
+    stall_alerted_at = db.Column(db.DateTime, nullable=True)
 
     video = db.relationship("Video")
 

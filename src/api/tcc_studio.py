@@ -13,6 +13,7 @@ from datetime import datetime
 from botocore.exceptions import BotoCoreError, ClientError
 from flask import jsonify, request
 from sqlalchemy import func
+from .encoding_watch import job_is_stalled
 from .models import db, Video, EncodingJob, Article, SiteSettings, Question, PlaybackSession, CORNER_SECTION
 from .extensions import limiter
 from . import r2
@@ -126,6 +127,8 @@ def studio_video(v):
         "custom_thumbnail_path": v.custom_thumbnail_path,
         "original_filename": v.original_filename, "upload_size": v.upload_size,
         "attempts": job.attempts if job else 0,
+        # Waiting over an hour without the video worker starting it: the worker is probably not running
+        "stalled": job_is_stalled(job, v),
         "uploaded_by": v.uploader.name or v.uploader.email if v.uploader else None,
         "created_at": v.created_at.isoformat() if v.created_at else None,
         "announcement": announcement_summary(v),

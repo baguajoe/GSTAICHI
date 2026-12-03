@@ -70,6 +70,12 @@ const VideoRow = ({ video, sectionLabel, onAction, busy }) => {
                     <p className="tcc-field-hint">{STATUS_HELP[video.studio_status]}</p>
                     {video.studio_status === "Scheduled" && <p>Appears on {shortDate(video.publish_at)}</p>}
                     {video.studio_status === "Failed" && video.failure_reason && <p className="tcc-error">{video.failure_reason}</p>}
+                    {video.stalled && (
+                        <p className="tcc-error" role="alert">
+                            Stuck: this video has waited over an hour and the video processor has not started it.
+                            The admin has been emailed. Please do not upload it again.
+                        </p>
+                    )}
                     {video.duration_seconds && <p>Length: {formatDuration(video.duration_seconds)}</p>}
                 </div>
             </div>
@@ -174,6 +180,13 @@ const StudioVideos = ({ prefill, onPrefillUsed }) => {
     return (
         <section>
             <FormMessage error={error} success={message} />
+            {videos && videos.some(v => v.stalled) && (
+                <div className="tcc-error tcc-stalled-warning" role="alert">
+                    <strong>{videos.filter(v => v.stalled).length} video(s) are stuck in Processing.</strong>{" "}
+                    The video processor (on Render) is not picking them up, so the admin has been emailed.
+                    Your uploads are safe: they will be prepared by themselves once it runs again. Please do not upload them again.
+                </div>
+            )}
             <button type="button" className="custom-btn1 tcc-btn tcc-btn-big" onClick={() => setPanel({ mode: "new" })}>Add a new video</button>
             <h2 className="tcc-section">My Videos</h2>
             <div className="tcc-tabs" role="group" aria-label="Show videos by status">

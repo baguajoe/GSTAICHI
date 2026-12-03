@@ -21,6 +21,18 @@
     <div class="alert alert-{{ 'danger' if category == 'error' else 'success' }}">{{ message }}</div>
   {% endfor %}
 
+  {% if stats.stalled_videos %}
+  <div class="alert alert-danger" role="alert">
+    <strong>{{ stats.stalled_videos|length }} video(s) stuck in "Processing": the video worker is not picking them up.</strong>
+    <ul style="margin:8px 0">
+      {% for v in stats.stalled_videos %}<li>{{ v.title }} &middot; uploaded {{ v.since.strftime('%b %d %H:%M') }} UTC, waiting {{ v.waiting }}</li>{% endfor %}
+    </ul>
+    Open <a href="https://dashboard.render.com" target="_blank" rel="noopener">dashboard.render.com</a>, click
+    <strong>tai-chi-company-worker</strong> and check its status and Logs: resume it, or use Manual Deploy &gt; Deploy latest commit.
+    The videos start by themselves once it runs; do not upload them again.
+  </div>
+  {% endif %}
+
   <div class="row stat-row">
     <div class="col-sm-3"><div class="panel panel-default"><div class="panel-body">
       <div class="stat">{{ stats.paid_total }}</div><div class="stat-label">paying members{% if stats.granted_total %} (+{{ stats.granted_total }} given free access){% endif %}; {{ stats.free_total }} on the Free plan</div>

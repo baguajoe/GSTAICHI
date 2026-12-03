@@ -965,3 +965,4 @@ select.tcc-input { background: #ffffff; }
     .tcc-ch-next-item { grid-template-columns: 140px minmax(0, 1fr); }
 }
 .tcc-ch-watch .fa-link { margin-right: 6px; }
+.tcc-stalled-warning { border: 2px solid #b00020; background: #fde8e8; border-radius: 8px; padding: 12px 16px; margin-bottom: 16px; }

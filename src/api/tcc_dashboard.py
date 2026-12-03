@@ -5,6 +5,7 @@ from decimal import Decimal
 from sqlalchemy import func
 from .models import db, User, Tier, Video, Article, PlaybackSession, EncodingJob, Question, SecurityEvent
 from .playback_rules import flagged_accounts
+from .encoding_watch import stalled_summary
 
 TOP = 10
 
@@ -96,6 +97,7 @@ def dashboard_stats(now=None):
         "oldest_questions": [{"asked": q.created_at, "member": (q.user.name or q.user.email) if q.user else "",
                               "subject": q.subject, "text": q.question[:160]}
                              for q in open_questions[:5]],
+        "stalled_videos": stalled_summary(now),
         "failed_videos": [{"id": v.id, "title": v.title, "reason": v.failure_reason} for v in failed_videos],
         "failed_jobs_30d": EncodingJob.query.filter(EncodingJob.status == "failed",
                                                     EncodingJob.created_at >= now - timedelta(days=30)).count(),
